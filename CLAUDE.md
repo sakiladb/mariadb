@@ -111,13 +111,18 @@ Releases are **tag-driven**. There is a single long-lived branch, `master`, and 
 tag `vN.x.y` publishes that MariaDB version**. The version is read from the tag name, so the tag is
 the sole source of truth for what gets built; there are **no per-version branches**.
 
-- `.github/workflows/docker-publish.yml` builds on every push / PR / tag, but **only pushes to a
-  registry on `v*.*.*` tags**. Branch pushes, PRs, and manual `workflow_dispatch` runs are build-only
-  smoke tests. (Registry-login steps are gated on `IS_RELEASE`, so PR / Dependabot builds with no
-  secrets stay green.)
+- `.github/workflows/docker-publish.yml` builds on every push / PR / tag, but publishes only on a
+  release. There is **one release predicate, `IS_RELEASE`**: true only for a *push* of a `v*.*.*`
+  tag (`github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`). Every publishing
+  step (registry login, image push, `latest`, cosign, attestations, README sync) is gated on it.
+  Branch pushes, PRs, and manual `workflow_dispatch` runs are build-only smoke tests, **including a
+  manual run against a tag ref**, which would otherwise let a `mariadb_version` input publish a
+  different MariaDB under the tag's name. (It also keeps PR / Dependabot builds with no registry
+  secrets green.)
 - The **"Determine MariaDB version" step** computes a *version label* that is both the published
-  Docker tag and the `mariadb:<label>` base image. MariaDB's published lines are bare majors, so the
-  mapping is simple:
+  Docker tag and the `mariadb:<label>` base image: on a release, always from the tag, ignoring any
+  input; on a build-only run, from the `mariadb_version` input if given, else the tag (if run against
+  one), else `LATEST_VERSION`. MariaDB's published lines are bare majors, so the mapping is simple:
 
   | Git tag | Label | Base image | Resolves to | Arch |
   |---------|-------|-----------|-------------|------|
@@ -135,10 +140,27 @@ the sole source of truth for what gets built; there are **no per-version branche
 ### The `latest` tag
 
 `latest` must always point at the **newest** version. The workflow never auto-assigns it
-(`flavor: latest=false`); it emits `latest` **only when the tag's label equals the `LATEST_VERSION`
-env var** in the workflow (currently `12`). Because `latest` is gated on a fixed value rather than
-push order, **tag-push order is irrelevant** and republishing an older version can never steal
+(`flavor: latest=false`); it emits `latest` **only when a release's label equals the
+`LATEST_VERSION` env var as currently set on the default branch** (currently `12`). That env var is
+the one piece of state that cannot be derived from a tag ("which version is currently newest"). The
+version step fetches it from `master` at run time
+(`gh api …/contents/.github/workflows/docker-publish.yml?ref=<default branch>`), sets an `is_latest`
+output that the metadata step keys on, and fails the release if the value can't be read. The tagged
+commit's own `LATEST_VERSION` still decides what branch pushes and PRs build.
+
+It deliberately does not trust the tagged commit's own copy of `LATEST_VERSION` for `latest`, since
+that copy goes stale as soon as a newer version is released. So for any release whose tagged commit
+includes this workflow, **tag-push order and re-runs don't matter**: `latest` follows `master`, and
+republishing an older version can't steal it. Corollary: the `LATEST_VERSION` bump must be **on
+`master` before** the new tag is pushed (the recipe below does this), or that release won't get
 `latest`.
+
+The protection lives in the workflow file, and a tag push or re-run always executes the workflow
+*as of the tagged commit*. So **release tags must point at a commit that includes this workflow**
+(normally `master` HEAD). A tag on an older commit runs that commit's old workflow, which takes
+`latest` from its own `LATEST_VERSION` and publishes on a manual run against the tag, and is not
+protected. To republish an old version, tag from `master`, never from the old release's commit.
+Re-running a release run from before this change is the same case: it executes the old workflow.
 
 ### Recipe: release a new major version (e.g. MariaDB 13)
 
@@ -154,11 +176,15 @@ git tag v13.0.0 && git push origin v13.0.0
 ```
 
 The previous newest stops getting `latest` automatically, because `latest` keys off `LATEST_VERSION`.
+Step order matters: push the bump to `master` (step 1) before pushing the tag (step 3), since the
+release reads `LATEST_VERSION` from `master`.
 
 ### Recipe: republish or build any version (e.g. rebuild MariaDB 11)
 
 No branch needed; just tag `master`. If `v11.0.0` already exists, bump to the next **unused** patch
-(`git tag -l 'v11.*'` first).
+(`git tag -l 'v11.*'` first). The tag **must** go on `master` HEAD, not on the old release's commit:
+a tag on a commit that predates the `master` `LATEST_VERSION` lookup runs the old workflow and is
+not protected (see [The `latest` tag](#the-latest-tag)).
 
 ```bash
 git switch master && git pull
@@ -167,7 +193,8 @@ git tag v11.0.1 && git push origin v11.0.1   # builds & publishes `11`; `latest`
 
 To preview an arbitrary version's build **without** publishing, run the workflow manually
 (GitHub ▸ Actions ▸ Docker ▸ Run workflow ▸ `mariadb_version = 11`), or build locally:
-`docker build --build-arg MARIADB_VERSION=11 .`.
+`docker build --build-arg MARIADB_VERSION=11 .`. A manual run never publishes, whatever ref it is run
+against.
 
 After any release:
 
