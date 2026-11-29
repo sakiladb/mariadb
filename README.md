@@ -129,9 +129,9 @@ Each MariaDB version is published as its own image tag. `latest` tracks the newe
 
 | MariaDB | sakiladb Release | Architecture     | Docker Hub                       | GitHub Container Registry                |
 |---------|------------------|------------------|----------------------------------|------------------------------------------|
-| 12      | `v12.0.2`        | `amd64`, `arm64` | [`sakiladb/mariadb:12`](https://hub.docker.com/r/sakiladb/mariadb), [`:latest`](https://hub.docker.com/r/sakiladb/mariadb) | [`ghcr.io/sakiladb/mariadb:12`](https://github.com/sakiladb/mariadb/pkgs/container/mariadb), [`:latest`](https://github.com/sakiladb/mariadb/pkgs/container/mariadb) |
-| 11      | `v11.0.1`        | `amd64`, `arm64` | [`sakiladb/mariadb:11`](https://hub.docker.com/r/sakiladb/mariadb) | [`ghcr.io/sakiladb/mariadb:11`](https://github.com/sakiladb/mariadb/pkgs/container/mariadb) |
-| 10      | `v10.0.1`        | `amd64`, `arm64` | [`sakiladb/mariadb:10`](https://hub.docker.com/r/sakiladb/mariadb) | [`ghcr.io/sakiladb/mariadb:10`](https://github.com/sakiladb/mariadb/pkgs/container/mariadb) |
+| 12      | `v12.0.3`        | `amd64`, `arm64` | [`sakiladb/mariadb:12`](https://hub.docker.com/r/sakiladb/mariadb), [`:latest`](https://hub.docker.com/r/sakiladb/mariadb) | [`ghcr.io/sakiladb/mariadb:12`](https://github.com/sakiladb/mariadb/pkgs/container/mariadb), [`:latest`](https://github.com/sakiladb/mariadb/pkgs/container/mariadb) |
+| 11      | `v11.0.2`        | `amd64`, `arm64` | [`sakiladb/mariadb:11`](https://hub.docker.com/r/sakiladb/mariadb) | [`ghcr.io/sakiladb/mariadb:11`](https://github.com/sakiladb/mariadb/pkgs/container/mariadb) |
+| 10      | `v10.0.2`        | `amd64`, `arm64` | [`sakiladb/mariadb:10`](https://hub.docker.com/r/sakiladb/mariadb) | [`ghcr.io/sakiladb/mariadb:10`](https://github.com/sakiladb/mariadb/pkgs/container/mariadb) |
 
 The tags follow MariaDB's bare-major scheme, and each moving major tracks the newest release in that
 series: **`12`** is the newest line (gets `:latest`), **`11`** tracks the **11.8 LTS**, and **`10`**
@@ -156,6 +156,17 @@ version; the version is derived from the tag, so there are no per-version branch
 [CLAUDE.md](./CLAUDE.md) for the full, repeatable procedure.
 
 ## Changelog
+
+### 2026-11-29
+
+- **Clean shutdown** (`v12.0.3`, with the `11` and `10` lines republished as `v11.0.2` /
+  `v10.0.2` so every line carries it): `docker stop` and `Ctrl+C` now always shut MariaDB
+  down cleanly and the container exits `0`, including a stop that arrives while the server is
+  still starting, which could previously hang until Docker killed the container. A MariaDB
+  crash is no longer reported as exit `0`.
+- **Build-time check**: the image build now fails unless the baked Sakila is complete
+  (16 tables + 7 views, `actor` = 200 rows, `film_text` = 1000 rows), so an image with a
+  missing or partial dataset cannot be published. The dataset and schema are unchanged.
 
 ### 2026-06-30
 
