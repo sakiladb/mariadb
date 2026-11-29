@@ -119,6 +119,10 @@ the sole source of truth for what gets built; there are **no per-version branche
   manual run against a tag ref**, which would otherwise let a `mariadb_version` input publish a
   different MariaDB under the tag's name. (It also keeps PR / Dependabot builds with no registry
   secrets green.)
+- **The README is the one thing published outside a release.**
+  `.github/workflows/dockerhub-description.yml` syncs `README.md` to the Docker Hub description
+  whenever it changes on `master` (or on a manual run from `master`), so a README fix doesn't wait
+  for the next release. It publishes only the description, never an image.
 - The **"Determine MariaDB version" step** computes a *version label* that is both the published
   Docker tag and the `mariadb:<label>` base image: on a release, always from the tag, ignoring any
   input; on a build-only run, from the `mariadb_version` input if given, else the tag (if run against
