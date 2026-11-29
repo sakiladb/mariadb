@@ -61,21 +61,31 @@ job of the cross-engine parity guard** ([neilotoole/sq#963](https://github.com/n
 no initialization cost at container start. The base-image version is parameterized by an
 `ARG MARIADB_VERSION` (default = newest), which the release workflow sets per build:
 
-1. **`builder` stage**: `FROM mariadb:${MARIADB_VERSION}`, copies the three SQL files into
-   `/docker-entrypoint-initdb.d/`, neuters the entrypoint's `exec "$@"` (so the server does not stay
-   running), then runs the entrypoint once (`docker-entrypoint.sh mariadbd`) to initialize the
-   database into `/var/lib/mysql`.
+1. **`builder` stage**: `FROM mariadb:${MARIADB_VERSION}`, copies the three SQL files (plus the
+   `4-sakila-assert.sh` check) into `/docker-entrypoint-initdb.d/`, neuters the entrypoint's
+   `exec "$@"` (so the server does not stay running), then runs the entrypoint once
+   (`docker-entrypoint.sh mariadbd`) to initialize the database into `/var/lib/mysql`.
 2. **final stage**: `FROM mariadb:${MARIADB_VERSION}` again, copies the populated `/var/lib/mysql`
    from the builder stage. The published image ships with Sakila already loaded.
 
-The three init SQL files run in order (the stock MariaDB entrypoint runs `/docker-entrypoint-initdb.d/`,
-then creates the `sakila` user/db from the `MARIADB_*` env):
+The init files run in order (the stock MariaDB entrypoint creates the `sakila` user/db from the
+`MARIADB_*` env, then runs `/docker-entrypoint-initdb.d/`):
 
 | File | Role |
 |------|------|
 | `1-sakila-schema.sql` | Schema: tables (incl. `film_text` + its triggers), views, indexes. |
 | `2-sakila-data.sql` | Data (multi-row `INSERT` statements). |
 | `3-sakila-complete.sql` | Grant `ALL PRIVILEGES` to `sakila`; log the completion message. |
+| `4-sakila-assert.sh` | Build-time assert (see below). Not SQL; loads nothing. |
+
+> **Build-time assert.** `4-sakila-assert.sh` is sourced by the entrypoint after the load, while its
+> temporary server is still up, and **fails the build** unless `sakila` has exactly 16 tables + 7
+> views, `actor` has 200 rows and `film_text` has 1000. The entrypoint runs under `set -eo pipefail`,
+> so a SQL error in any init file fails the build as well, and the Dockerfile also fails if the
+> assert's marker file is missing (i.e. the check never ran). It runs inside the `builder` stage, so
+> once per platform and per MariaDB version; an image with a missing or partial Sakila cannot be
+> built, let alone published. Keep the script non-executable (it relies on the entrypoint's
+> `docker_process_sql`), and never append `|| true` to that `RUN`.
 
 > **MariaDB binary names.** This image uses the canonical `mariadbd` (daemon) and `mariadb-admin`
 > (healthcheck), **not** the legacy `mysqld` / `mysqladmin` symlinks. MariaDB **12 removed those
