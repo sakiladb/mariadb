@@ -96,10 +96,14 @@ The init files run in order (the stock MariaDB entrypoint creates the `sakila` u
 > `MARIADB_PASSWORD` (the MariaDB image also accepts the `MYSQL_*` spellings, but the native ones are
 > preferred here).
 
-> **Entrypoint quirk:** the final stage overrides the entrypoint with `signal-listener.sh`, a wrapper
-> that traps `SIGINT`/`SIGTERM` and forwards them to `mariadbd` (so `Ctrl+C` / `docker stop` shut
-> down cleanly). It still launches the stock `docker-entrypoint.sh mariadbd`, so MariaDB starts
-> normally against the pre-baked data dir. (Same pattern as `sakiladb/mysql`, with the daemon renamed.)
+> **Entrypoint quirk:** the final stage overrides the entrypoint with `signal-listener.sh`, a
+> wrapper that traps `SIGINT`/`SIGTERM` and forwards them to `mariadbd` as `SIGTERM` (so `Ctrl+C` /
+> `docker stop` shut down cleanly and the container exits `0`). A stop that arrives while the server
+> is still starting is held until `mariadb-admin ping` answers (a `SIGTERM` during startup hangs
+> `mariadbd` 11+ for good), and the wrapper exits with `mariadbd`'s own exit status, so a crash is
+> never reported as `0`. It still launches the stock `docker-entrypoint.sh mariadbd`, so MariaDB
+> starts normally against the pre-baked data dir. (Same pattern as `sakiladb/mysql`, with the daemon
+> renamed.)
 
 ### Readiness (HEALTHCHECK)
 
