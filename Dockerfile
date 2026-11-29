@@ -17,6 +17,9 @@ ENV MARIADB_PASSWORD=p_ssW0rd
 COPY ./1-sakila-schema.sql /docker-entrypoint-initdb.d/step_1.sql
 COPY ./2-sakila-data.sql /docker-entrypoint-initdb.d/step_2.sql
 COPY ./3-sakila-complete.sql /docker-entrypoint-initdb.d/step_3.sql
+# Runs last: fails the build unless the loaded database is the expected Sakila
+# (16 tables + 7 views, actor = 200 rows, film_text = 1000 rows).
+COPY --chmod=644 ./4-sakila-assert.sh /docker-entrypoint-initdb.d/step_4.sh
 
 # Neuter the entrypoint's `exec "$@"` so it initializes the database into
 # /var/lib/mysql and then exits, instead of staying up as a server.
@@ -25,7 +28,13 @@ COPY ./3-sakila-complete.sql /docker-entrypoint-initdb.d/step_3.sql
 RUN ["sed", "-i", "s/exec \"$@\"/echo \"skipping...\"/", "/usr/local/bin/docker-entrypoint.sh"]
 
 USER mysql
-RUN ["/usr/local/bin/docker-entrypoint.sh", "mariadbd"]
+# Initialize the database. The entrypoint runs under `set -eo pipefail`, so a
+# failing init file (a SQL error, or the step_4.sh assert) fails the build.
+# The marker test fails it too if the entrypoint ever exits 0 without having
+# run the assert (e.g. it skipped initialization).
+RUN set -eu; \
+    /usr/local/bin/docker-entrypoint.sh mariadbd; \
+    [ -f /tmp/sakila-assert.ok ] || { echo "sakila assert did not run" >&2; exit 1; }
 
 FROM mariadb:${MARIADB_VERSION}
 ENV MARIADB_ROOT_PASSWORD=p_ssW0rd
