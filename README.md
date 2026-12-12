@@ -154,6 +154,8 @@ signed with [cosign](https://github.com/sigstore/cosign). Each image also carrie
 Maintainers: releases are tag-driven. Pushing a semver tag `vN.x.y` builds and publishes that MariaDB
 version; the version is derived from the tag, so there are no per-version branches. See
 [CLAUDE.md](./CLAUDE.md) for the full, repeatable procedure.
+Each release also creates its [GitHub Release](https://github.com/sakiladb/mariadb/releases)
+automatically.
 
 ## Changelog
 
